@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 - 2026-11-14
+
+- Release health: the SDK reports one session per app launch, and a new one after 30 minutes in the background. A session that ends in a crash is reported as crashed, so Abrova Trace shows crash-free sessions and crash-free users for each release. On by default; turn it off with `enableReleaseHealth(false)`.
+- Errors carry the id of the session they happened in.
+
 ## 0.2.4 - 2026-10-28
 
 - A crash that Android records twice for the same process (seen with a native abort in Flutter apps: once as a native crash, once as a JVM crash) is reported once, as the native crash.

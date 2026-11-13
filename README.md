@@ -27,7 +27,7 @@ Kotlin DSL: `maven { url = uri("https://center.abrova.ir/api/packages/abrova/mav
 ```groovy
 // app/build.gradle
 dependencies {
-    implementation "ir.abrova.trace:abrova-trace-android-sdk:0.2.4"
+    implementation "ir.abrova.trace:abrova-trace-android-sdk:0.3.0"
 }
 ```
 
@@ -108,6 +108,19 @@ val client = OkHttpClient.Builder()
 val feed = AbrovaTrace.trackOperation("load_feed") { repository.loadFeed() }
 ```
 
+## Release health
+
+The SDK reports one session per app launch, and a new one when the app comes back after 30 minutes or more in the
+background. A session that ends in a crash is reported as crashed: a Java or Kotlin crash at once, a native crash at
+the next launch (Android 11+). Abrova Trace then shows crash-free sessions and crash-free users for each `release`, so
+set `release` to your app's version (the app version name is used when you don't).
+
+It sends a random install id made on the device (never a device id or advertising id), a random session id, the start
+time, the release, the environment, the platform and the user id set with `setUserId`. Reports that cannot be sent
+are kept on the device and sent later. Sessions are free.
+
+Turn it off with `.enableReleaseHealth(false)` on the builder (or `enableReleaseHealth = false`).
+
 ## Configuration
 
 Pass an `AbrovaTraceConfig` instead of the plain key to change the defaults:
@@ -134,6 +147,7 @@ AbrovaTrace.init(this, config)
 | `anrTimeoutMs` | `5000` | Main-thread block time, in milliseconds, that counts as an ANR |
 | `maxBreadcrumbs` | `20` | Number of breadcrumbs kept |
 | `sampleRate` | `1.0` | Fraction of `captureException` calls that are sent (0.0 to 1.0) |
+| `enableReleaseHealth` | `true` | Report sessions for crash-free rates per release |
 
 ## License
 

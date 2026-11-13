@@ -362,6 +362,25 @@ class AbrovaTraceClient(
         }
     }
 
+    /**
+     * Post a batch of release health session reports. Blocking: call off the
+     * main thread. Returns the HTTP status; throws IOException when there was
+     * no answer.
+     */
+    internal fun postSessions(json: String): Int {
+        val request = Request.Builder()
+            .url("$baseUrl/api/sessions")
+            .post(RequestBody.create(JSON_MEDIA_TYPE, json))
+            .addHeader("Content-Type", "application/json")
+            .addHeader(API_KEY_HEADER, config.apiKey)
+            .addHeader("User-Agent", "AbrovaTrace-SDK/${ir.abrova.trace.sdk.BuildConfig.SDK_VERSION} (android)")
+            .build()
+        val response = client.newCall(request).execute()
+        val code = response.code()
+        response.close()
+        return code
+    }
+
     private fun buildErrorRequest(json: String): Request {
         return Request.Builder()
             .url("$baseUrl/api/errors")

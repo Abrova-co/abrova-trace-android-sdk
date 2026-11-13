@@ -1,7 +1,9 @@
 package ir.abrova.trace.sdk
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.Application
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
@@ -52,7 +54,14 @@ object AbrovaTrace {
 
     private val isInitialized = AtomicBoolean(false)
     private var originalExceptionHandler: Thread.UncaughtExceptionHandler? = null
-    private var sessionId: String = UUID.randomUUID().toString()
+    private var releaseHealth: ReleaseHealth? = null
+
+    // Used for errors when release health is off (or not reporting in this process).
+    private val fallbackSessionId: String = UUID.randomUUID().toString()
+
+    // The id sent with every error as session_id: the release health session when it is on.
+    private val sessionId: String
+        get() = releaseHealth?.sessionId ?: fallbackSessionId
 
     @Volatile
     private var userId: String? = null
@@ -111,6 +120,11 @@ object AbrovaTrace {
         if (config.captureSignalCrashes && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val appContext = context.applicationContext
             handledCrashMarkers = HandledCrashMarkers({ storageDirectory(appContext) })
+        }
+
+        // Release health: one session per launch, crash-free sessions per release.
+        if (config.enableReleaseHealth) {
+            setupReleaseHealth()
         }
 
         // Setup uncaught exception handler (real JVM/Kotlin crashes)
@@ -726,6 +740,61 @@ object AbrovaTrace {
         return noBackup ?: ctx.filesDir
     }
 
+    private fun setupReleaseHealth() {
+        try {
+            val ctx = context ?: return
+            val cfg = config ?: return
+            val c = client ?: return
+            val health = ReleaseHealth(
+                store = ReleaseHealthFileStore { storageDirectory(ctx) },
+                send = { json -> c.postSessions(json) },
+                platform = "android",
+                environment = cfg.environment,
+                release = { cfg.release ?: DeviceInfo.getAppVersion(ctx) ?: "" },
+                userId = { userId },
+                nativeCrashCheck = { since -> lastExitCrashed(ctx, since) },
+                isMainProcess = { isMainProcess(ctx) }
+            )
+            releaseHealth = health
+            health.start()
+        } catch (t: Throwable) {
+            AbrovaTraceLogger.error("Release health setup failed: ${t.message}")
+        }
+    }
+
+    /**
+     * Whether the app's main process last ended in a crash (Java or native)
+     * after [sinceMs]. Android 11+ keeps the exit reasons; older versions
+     * answer false. An ANR or a kill by the user or the system is not a crash.
+     */
+    private fun lastExitCrashed(ctx: Context, sinceMs: Long): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        return try {
+            val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+            val last = am.getHistoricalProcessExitReasons(ctx.packageName, 0, 10)
+                .filter { it.processName == ctx.packageName }
+                .maxByOrNull { it.timestamp } ?: return false
+            last.timestamp >= sinceMs &&
+                (last.reason == ApplicationExitInfo.REASON_CRASH || last.reason == ApplicationExitInfo.REASON_CRASH_NATIVE)
+        } catch (t: Throwable) {
+            false
+        }
+    }
+
+    /** True in the app's main process (sessions are counted there only). */
+    private fun isMainProcess(ctx: Context): Boolean {
+        return try {
+            val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                Application.getProcessName()
+            } else {
+                java.io.File("/proc/self/cmdline").readText().trimEnd('\u0000', ' ', '\n')
+            }
+            name.isNullOrEmpty() || name == ctx.packageName
+        } catch (t: Throwable) {
+            true
+        }
+    }
+
     private fun setupNativeCrashReporting() {
         val ctx = context ?: return
         val cfg = config ?: return
@@ -790,6 +859,13 @@ object AbrovaTrace {
             // and that is not a hang to report.
             try {
                 anrWatchdog?.stop()
+            } catch (_: Throwable) {
+            }
+
+            // The session crashed. A small disk write, done first so it is
+            // kept even when the error report below takes its full time.
+            try {
+                releaseHealth?.markCrashed()
             } catch (_: Throwable) {
             }
 
@@ -878,8 +954,14 @@ object AbrovaTrace {
             ProcessLifecycleOwner.get().lifecycle.addObserver(object : LifecycleEventObserver {
                 override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
                     when (event) {
-                        Lifecycle.Event.ON_START -> BreadcrumbService.addSystem("App entered foreground")
-                        Lifecycle.Event.ON_STOP -> BreadcrumbService.addSystem("App entered background")
+                        Lifecycle.Event.ON_START -> {
+                            BreadcrumbService.addSystem("App entered foreground")
+                            releaseHealth?.onForeground()
+                        }
+                        Lifecycle.Event.ON_STOP -> {
+                            BreadcrumbService.addSystem("App entered background")
+                            releaseHealth?.onBackground()
+                        }
                         else -> {}
                     }
                 }

@@ -228,4 +228,18 @@ class AbrovaTraceConfigTest {
         assertTrue(copy.debug)
         assertEquals(original.apiKey, copy.apiKey)
     }
+
+    // --- Release health ---
+
+    @Test
+    fun `release health is on by default`() {
+        assertTrue(AbrovaTraceConfig(apiKey = "ab_live_test").enableReleaseHealth)
+        assertTrue(AbrovaTraceConfig.Builder("ab_live_test").build().enableReleaseHealth)
+    }
+
+    @Test
+    fun `release health can be turned off`() {
+        assertFalse(AbrovaTraceConfig(apiKey = "ab_live_test", enableReleaseHealth = false).enableReleaseHealth)
+        assertFalse(AbrovaTraceConfig.Builder("ab_live_test").enableReleaseHealth(false).build().enableReleaseHealth)
+    }
 }

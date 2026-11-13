@@ -18,6 +18,7 @@ package ir.abrova.trace.sdk
  *   unavailable (up to 100, on app-private storage) and send them later
  * @property sampleRate Sample rate for error capture (0.0 to 1.0)
  * @property apiUrl Base URL of the AbrovaTrace server (override for self-hosted instances)
+ * @property enableReleaseHealth Report sessions, so crash-free sessions and users are shown per release
  */
 data class AbrovaTraceConfig(
     val apiKey: String,
@@ -33,7 +34,8 @@ data class AbrovaTraceConfig(
     val httpTimeout: Int = 30,
     val enableOfflineStorage: Boolean = true,
     val sampleRate: Float = 1.0f,
-    val apiUrl: String = "https://trace.abrova.ir"
+    val apiUrl: String = "https://trace.abrova.ir",
+    val enableReleaseHealth: Boolean = true
 ) {
     init {
         require(apiKey.isNotBlank()) { "API key cannot be empty" }
@@ -60,6 +62,7 @@ data class AbrovaTraceConfig(
         private var enableOfflineStorage: Boolean = true
         private var sampleRate: Float = 1.0f
         private var apiUrl: String = "https://trace.abrova.ir"
+        private var enableReleaseHealth: Boolean = true
 
         fun environment(environment: String) = apply { this.environment = environment }
         fun release(release: String?) = apply { this.release = release }
@@ -74,6 +77,7 @@ data class AbrovaTraceConfig(
         fun enableOfflineStorage(enable: Boolean) = apply { this.enableOfflineStorage = enable }
         fun sampleRate(rate: Float) = apply { this.sampleRate = rate }
         fun apiUrl(url: String) = apply { this.apiUrl = url }
+        fun enableReleaseHealth(enable: Boolean) = apply { this.enableReleaseHealth = enable }
 
         fun build(): AbrovaTraceConfig = AbrovaTraceConfig(
             apiKey = apiKey,
@@ -89,7 +93,8 @@ data class AbrovaTraceConfig(
             httpTimeout = httpTimeout,
             enableOfflineStorage = enableOfflineStorage,
             sampleRate = sampleRate,
-            apiUrl = apiUrl
+            apiUrl = apiUrl,
+            enableReleaseHealth = enableReleaseHealth
         )
     }
 
