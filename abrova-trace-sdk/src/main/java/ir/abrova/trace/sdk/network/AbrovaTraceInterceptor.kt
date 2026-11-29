@@ -152,8 +152,8 @@ class AbrovaTraceErrorInterceptor(
  *     .build()
  * ```
  *
- * Note: APM requires a paid plan (Starter or higher).
- * Free plan users can still use this interceptor, but spans won't be stored.
+ * Note: every organization has a free monthly amount of performance data; beyond it, with an empty wallet, spans
+ * are not stored. The app is not affected.
  */
 class AbrovaTracePerformanceInterceptor(
     private val minDurationMs: Long = 0 // Only report spans longer than this duration

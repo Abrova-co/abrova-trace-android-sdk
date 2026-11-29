@@ -176,16 +176,43 @@ class AbrovaTraceClientOfflineTest {
     }
 
     @Test
-    fun `http error response is not stored`() {
+    fun `an error the server refuses for good is not stored`() {
         val client = client(startServer())
-        for (code in listOf(400, 401, 429, 500, 503)) {
+        for (code in listOf(400, 401, 404, 409)) {
             status = code
             assertFalse("code=$code", sendAndWait(client, error("boom $code")).first)
         }
 
-        assertEquals(5, received.size)
+        assertEquals(4, received.size)
         assertTrue(store().readAll().isEmpty())
         assertFalse(dataFile().exists())
+    }
+
+    @Test
+    fun `an error the server cannot take now is stored and sent later with the same event id`() {
+        val client = client(startServer())
+        for (code in listOf(408, 429, 500, 503)) {
+            status = code
+            val before = received.size
+            assertFalse("code=$code", sendAndWait(client, error("boom $code")).first)
+            assertTrue(received.size > before)
+        }
+        val stored = store().readAll().map { it.body }
+        assertEquals(4, stored.size)
+
+        status = 200
+        received.clear()
+        client.flushStoredErrors()
+        waitUntil("stored errors sent") { store().readAll().isEmpty() }
+        assertEquals(stored, received.map { it.body })
+    }
+
+    @Test
+    fun `with offline storage off nothing is stored on a 5xx`() {
+        val client = client(startServer(), offline = false)
+        status = 503
+        assertFalse(sendAndWait(client, error("boom")).first)
+        assertTrue(temp.root.listFiles()!!.isEmpty())
     }
 
     @Test

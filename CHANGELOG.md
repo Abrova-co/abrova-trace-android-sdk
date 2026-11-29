@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 - 2026-11-30
+
+- An error the server could not take (408, 429, 5xx) is kept and sent later, as an offline error is.
+- Documentation comments: performance data has a free monthly amount.
+
 ## 0.3.0 - 2026-11-14
 
 - Release health: the SDK reports one session per app launch, and a new one after 30 minutes in the background. A session that ends in a crash is reported as crashed, so Abrova Trace shows crash-free sessions and crash-free users for each release. On by default; turn it off with `enableReleaseHealth(false)`.

@@ -390,7 +390,6 @@ object AbrovaTrace {
      * Report a performance span (for APM tracking)
      *
      * This method sends HTTP request timing data to AbrovaTrace APM.
-     * Requires a paid plan (Starter or higher).
      *
      * @param method HTTP method (GET, POST, etc.)
      * @param url Request URL

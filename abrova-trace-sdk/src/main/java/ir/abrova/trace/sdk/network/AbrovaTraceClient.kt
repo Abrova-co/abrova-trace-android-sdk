@@ -57,7 +57,7 @@ class AbrovaTraceClient(
 
     /**
      * Disk queue for errors that could not be sent because the network was
-     * unavailable. Null when offline storage is disabled.
+     * unavailable or the server could not take them. Null when offline storage is disabled.
      */
     @Volatile
     internal var offlineStore: OfflineErrorStore? = null
@@ -97,13 +97,17 @@ class AbrovaTraceClient(
 
             override fun onResponse(call: Call, response: Response) {
                 val success = response.isSuccessful
-                val responseBody = response.body()?.string()
+                val outcome = SendOutcome.Http(response.code())
+                // A body cut off half way must not lose the report.
+                val responseBody = try { response.body()?.string() } catch (e: IOException) { null }
                 response.close()
 
                 if (success) {
                     AbrovaTraceLogger.debug("Error sent successfully")
                 } else {
                     AbrovaTraceLogger.error("Error response: $responseBody")
+                    // 408, 429, 5xx: the server may take it later. Any other refusal would be repeated.
+                    if (!outcome.isRejected) offlineStore?.store(json)
                 }
 
                 try {

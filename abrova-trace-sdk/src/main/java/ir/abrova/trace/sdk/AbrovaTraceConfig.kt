@@ -15,7 +15,7 @@ package ir.abrova.trace.sdk
  * @property maxBreadcrumbs Maximum number of breadcrumbs to store (default: 20)
  * @property httpTimeout HTTP request timeout in seconds
  * @property enableOfflineStorage Keep errors that could not be sent because the network was
- *   unavailable (up to 100, on app-private storage) and send them later
+ *   unavailable or the server could not take them (up to 100, on app-private storage) and send them later
  * @property sampleRate Sample rate for error capture (0.0 to 1.0)
  * @property apiUrl Base URL of the AbrovaTrace server (override for self-hosted instances)
  * @property enableReleaseHealth Report sessions, so crash-free sessions and users are shown per release
