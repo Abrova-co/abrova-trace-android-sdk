@@ -13,36 +13,36 @@ class AbrovaTraceConfigTest {
         assertEquals("ab_live_abc123", config.apiKey)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `config rejects legacy nl_live_ api key`() {
-        AbrovaTraceConfig(apiKey = "nl_live_abc123")
+    @Test
+    fun `a problem is named for legacy nl_live_ api key`() {
+        assertNotNull((AbrovaTraceConfig(apiKey = "nl_live_abc123")).problem)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `config rejects ab_test_ api key`() {
-        AbrovaTraceConfig(apiKey = "ab_test_abc123")
+    @Test
+    fun `a problem is named for ab_test_ api key`() {
+        assertNotNull((AbrovaTraceConfig(apiKey = "ab_test_abc123")).problem)
     }
 
     // --- Invalid API Keys ---
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `config rejects blank api key`() {
-        AbrovaTraceConfig(apiKey = "")
+    @Test
+    fun `a problem is named for blank api key`() {
+        assertNotNull((AbrovaTraceConfig(apiKey = "")).problem)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `config rejects whitespace-only api key`() {
-        AbrovaTraceConfig(apiKey = "   ")
+    @Test
+    fun `a problem is named for whitespace-only api key`() {
+        assertNotNull((AbrovaTraceConfig(apiKey = "   ")).problem)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `config rejects api key with invalid prefix`() {
-        AbrovaTraceConfig(apiKey = "invalid_key_123")
+    @Test
+    fun `a problem is named for api key with invalid prefix`() {
+        assertNotNull((AbrovaTraceConfig(apiKey = "invalid_key_123")).problem)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `config rejects api key with sk_ prefix`() {
-        AbrovaTraceConfig(apiKey = "sk_live_abc123")
+    @Test
+    fun `a problem is named for api key with sk_ prefix`() {
+        assertNotNull((AbrovaTraceConfig(apiKey = "sk_live_abc123")).problem)
     }
 
     // --- Default Values ---
@@ -66,34 +66,34 @@ class AbrovaTraceConfigTest {
 
     // --- Parameter Validation ---
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `config rejects zero maxBreadcrumbs`() {
-        AbrovaTraceConfig(apiKey = "ab_live_test", maxBreadcrumbs = 0)
+    @Test
+    fun `a problem is named for zero maxBreadcrumbs`() {
+        assertNotNull((AbrovaTraceConfig(apiKey = "ab_live_test", maxBreadcrumbs = 0)).problem)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `config rejects negative maxBreadcrumbs`() {
-        AbrovaTraceConfig(apiKey = "ab_live_test", maxBreadcrumbs = -1)
+    @Test
+    fun `a problem is named for negative maxBreadcrumbs`() {
+        assertNotNull((AbrovaTraceConfig(apiKey = "ab_live_test", maxBreadcrumbs = -1)).problem)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `config rejects zero httpTimeout`() {
-        AbrovaTraceConfig(apiKey = "ab_live_test", httpTimeout = 0)
+    @Test
+    fun `a problem is named for zero httpTimeout`() {
+        assertNotNull((AbrovaTraceConfig(apiKey = "ab_live_test", httpTimeout = 0)).problem)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `config rejects negative httpTimeout`() {
-        AbrovaTraceConfig(apiKey = "ab_live_test", httpTimeout = -5)
+    @Test
+    fun `a problem is named for negative httpTimeout`() {
+        assertNotNull((AbrovaTraceConfig(apiKey = "ab_live_test", httpTimeout = -5)).problem)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `config rejects sampleRate below 0`() {
-        AbrovaTraceConfig(apiKey = "ab_live_test", sampleRate = -0.1f)
+    @Test
+    fun `a problem is named for sampleRate below 0`() {
+        assertNotNull((AbrovaTraceConfig(apiKey = "ab_live_test", sampleRate = -0.1f)).problem)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `config rejects sampleRate above 1`() {
-        AbrovaTraceConfig(apiKey = "ab_live_test", sampleRate = 1.1f)
+    @Test
+    fun `a problem is named for sampleRate above 1`() {
+        assertNotNull((AbrovaTraceConfig(apiKey = "ab_live_test", sampleRate = 1.1f)).problem)
     }
 
     @Test
@@ -182,16 +182,14 @@ class AbrovaTraceConfigTest {
         assertEquals(0.75f, config.sampleRate, 0.001f)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `builder validates api key on build`() {
-        AbrovaTraceConfig.Builder("bad_key").build()
+    @Test
+    fun `the builder reports a problem with api key on build`() {
+        assertNotNull((AbrovaTraceConfig.Builder("bad_key").build()).problem)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `builder validates sampleRate on build`() {
-        AbrovaTraceConfig.Builder("ab_live_test")
-            .sampleRate(2.0f)
-            .build()
+    @Test
+    fun `the builder reports a problem with sampleRate on build`() {
+        assertNotNull((AbrovaTraceConfig.Builder("ab_live_test").sampleRate(2.0f).build()).problem)
     }
 
     // --- Companion ---
@@ -241,5 +239,10 @@ class AbrovaTraceConfigTest {
     fun `release health can be turned off`() {
         assertFalse(AbrovaTraceConfig(apiKey = "ab_live_test", enableReleaseHealth = false).enableReleaseHealth)
         assertFalse(AbrovaTraceConfig.Builder("ab_live_test").enableReleaseHealth(false).build().enableReleaseHealth)
+    }
+
+    @Test
+    fun `a good config has no problem`() {
+        assertNull(AbrovaTraceConfig(apiKey = "ab_live_test").problem)
     }
 }

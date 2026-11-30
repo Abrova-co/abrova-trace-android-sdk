@@ -72,9 +72,13 @@ object AbrovaTrace {
     @Volatile
     private var currentActivityName: String? = null
 
-    private val extraContext = mutableMapOf<String, Any?>()
-    private val tags = mutableMapOf<String, String>()
+    // Written by the app from any thread while reports are made on others: every use holds the map's lock.
+    private val extraValues = LinkedHashMap<String, Any?>()
+    private val tagValues = LinkedHashMap<String, String>()
+    private val extraContext: Map<String, Any?> get() = synchronized(extraValues) { LinkedHashMap(extraValues) }
+    private val tags: Map<String, String> get() = synchronized(tagValues) { LinkedHashMap(tagValues) }
 
+    @Volatile
     private var logService: LogService? = null
 
     // ==================== INITIALIZATION ====================
@@ -87,6 +91,10 @@ object AbrovaTrace {
      */
     @JvmStatic
     fun init(context: Context, config: AbrovaTraceConfig) {
+        config.problem?.let {
+            AbrovaTraceLogger.error("Turned off: $it")
+            return
+        }
         if (isInitialized.getAndSet(true)) {
             AbrovaTraceLogger.warn("AbrovaTrace already initialized")
             return
@@ -341,7 +349,7 @@ object AbrovaTrace {
      */
     @JvmStatic
     fun setExtra(key: String, value: Any?) {
-        extraContext[key] = value
+        synchronized(extraValues) { extraValues[key] = value }
     }
 
     /**
@@ -349,7 +357,7 @@ object AbrovaTrace {
      */
     @JvmStatic
     fun setExtras(extras: Map<String, Any?>) {
-        extraContext.putAll(extras)
+        synchronized(extraValues) { extraValues.putAll(extras) }
     }
 
     /**
@@ -357,7 +365,7 @@ object AbrovaTrace {
      */
     @JvmStatic
     fun clearExtras() {
-        extraContext.clear()
+        synchronized(extraValues) { extraValues.clear() }
     }
 
     /**
@@ -365,7 +373,7 @@ object AbrovaTrace {
      */
     @JvmStatic
     fun setTag(key: String, value: String) {
-        tags[key] = value
+        synchronized(tagValues) { tagValues[key] = value }
     }
 
     /**
@@ -373,7 +381,7 @@ object AbrovaTrace {
      */
     @JvmStatic
     fun setTags(newTags: Map<String, String>) {
-        tags.putAll(newTags)
+        synchronized(tagValues) { tagValues.putAll(newTags) }
     }
 
     /**
@@ -381,7 +389,7 @@ object AbrovaTrace {
      */
     @JvmStatic
     fun clearTags() {
-        tags.clear()
+        synchronized(tagValues) { tagValues.clear() }
     }
 
     // ==================== PERFORMANCE / APM ====================
@@ -596,9 +604,9 @@ object AbrovaTrace {
     ) {
         if (!ensureInitialized()) return
 
-        // Auto-enable logging if not already enabled
+        // Auto-enable logging if not already enabled (once, whichever thread logs first)
         if (logService == null) {
-            enableLogging()
+            synchronized(this) { if (logService == null) enableLogging() }
         }
 
         logService?.log(message, level, metadata, userId)
@@ -899,7 +907,6 @@ object AbrovaTrace {
         val c = client ?: return
         val error = AbrovaTraceError.fromThrowable(
             throwable = throwable,
-            message = "Uncaught exception in thread: ${thread.name}",
             environment = cfg.environment,
             releaseVersion = cfg.release ?: DeviceInfo.getAppVersion(context!!),
             userAgent = userAgent,
@@ -938,7 +945,18 @@ object AbrovaTrace {
                 releaseVersion = cfg.release ?: DeviceInfo.getAppVersion(context!!),
                 userAgent = userAgent,
                 anrDurationMs = blockedMs
-            )
+            ).let {
+                it.copy(
+                    breadcrumbs = BreadcrumbService.getBreadcrumbs().map { b -> b.toMap() },
+                    extra = extraContext + mapOf(
+                        "user_id" to userId,
+                        "session_id" to sessionId,
+                        "device_info" to DeviceInfo.getDeviceInfo()
+                    ) + it.extra,
+                    tags = tags,
+                    url = currentActivityName?.let { a -> "android://$a" }
+                )
+            }
 
             client?.sendError(error)
         }

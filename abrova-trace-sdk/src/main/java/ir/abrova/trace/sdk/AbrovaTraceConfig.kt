@@ -37,13 +37,19 @@ data class AbrovaTraceConfig(
     val apiUrl: String = "https://trace.abrova.ir",
     val enableReleaseHealth: Boolean = true
 ) {
-    init {
-        require(apiKey.isNotBlank()) { "API key cannot be empty" }
-        require(apiKey.startsWith("ab_live_")) { "API key must start with ab_live_" }
-        require(maxBreadcrumbs > 0) { "maxBreadcrumbs must be positive" }
-        require(httpTimeout > 0) { "httpTimeout must be positive" }
-        require(sampleRate in 0.0f..1.0f) { "sampleRate must be between 0.0 and 1.0" }
-    }
+    /**
+     * What is wrong with this configuration, or null. The SDK turns itself off and says why instead of stopping the
+     * app it watches.
+     */
+    internal val problem: String?
+        get() = when {
+            apiKey.isBlank() -> "API key cannot be empty"
+            !apiKey.startsWith("ab_live_") -> "API key must start with ab_live_"
+            maxBreadcrumbs <= 0 -> "maxBreadcrumbs must be positive"
+            httpTimeout <= 0 -> "httpTimeout must be positive"
+            sampleRate.isNaN() || sampleRate < 0.0f || sampleRate > 1.0f -> "sampleRate must be between 0.0 and 1.0"
+            else -> null
+        }
 
     /**
      * Builder pattern for creating AbrovaTraceConfig

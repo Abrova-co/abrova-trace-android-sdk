@@ -1,6 +1,8 @@
 package ir.abrova.trace.sdk.services
 
 import android.app.Application
+import android.os.Handler
+import android.os.Looper
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -62,8 +64,19 @@ class LogService(
     private val maxRetryAttempts = 10
 
     init {
-        // Register for app lifecycle events
-        ProcessLifecycleOwner.get().lifecycle.addObserver(this)
+        // App lifecycle events: the owner takes observers on the main thread only, and logging can start on any.
+        onMainThread { ProcessLifecycleOwner.get().lifecycle.addObserver(this) }
+    }
+
+    private fun onMainThread(action: () -> Unit) {
+        val safe = {
+            try {
+                action()
+            } catch (e: Exception) {
+                AbrovaTraceLogger.error("Log service lifecycle: ${e.message}")
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) safe() else Handler(Looper.getMainLooper()).post { safe() }
     }
 
     // MARK: - Lifecycle Hooks
@@ -216,8 +229,10 @@ class LogService(
             return
         }
 
-        val logsToSend = ArrayList(buffer)
-        buffer.clear()
+        // Only the lines taken are removed: one logged meanwhile stays for the next flush.
+        val logsToSend = ArrayList<LogEntry>()
+        while (logsToSend.size < buffer.size) logsToSend += buffer[logsToSend.size]
+        repeat(logsToSend.size) { buffer.removeAt(0) }
 
         executor.execute {
             try {
@@ -326,7 +341,7 @@ class LogService(
      * Shutdown the service
      */
     fun shutdown() {
-        ProcessLifecycleOwner.get().lifecycle.removeObserver(this)
+        onMainThread { ProcessLifecycleOwner.get().lifecycle.removeObserver(this) }
         cancelFlushTimer()
         flush(null)
         executor.shutdown()

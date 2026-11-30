@@ -69,9 +69,6 @@ dependencies {
     implementation 'androidx.lifecycle:lifecycle-process:2.7.0'
     implementation 'androidx.lifecycle:lifecycle-common-java8:2.7.0'
 
-    // WorkManager for background tasks (optional, for deferred error reporting)
-    implementation 'androidx.work:work-runtime-ktx:2.9.0'
-
     // Protobuf runtime for parsing binary Android tombstones produced by
     // ApplicationExitInfo.getTraceInputStream() on API 30+. Lite runtime
     // (~130KB) is the Android-optimised variant.

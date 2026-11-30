@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.2 - 2026-11-30
+
+- Logging can start on any thread. The first log line from a background thread crashed the app.
+- A wrong key or setting turns the SDK off and says why in the log, instead of `build()` throwing.
+- Native crashes are read in apps built with R8 too (the report was unreadable), with the signal in the title.
+- An uncaught exception has its own message as the title (it was "Uncaught exception in thread: …").
+- ANR reports carry breadcrumbs, the user, the session and tags.
+- Extras and tags can be set from any thread while an error is reported; a log line written during a flush is not lost.
+- A hang a little longer than the timeout is found (one of 5 to 10 seconds could be missed).
+- WorkManager, which the SDK did not use, is no longer a dependency. Release apps built with Android Gradle Plugin 9 stopped at launch ("Failed to create an instance of class androidx.work.impl.WorkDatabase").
+
 ## 0.3.1 - 2026-11-30
 
 - An error the server could not take (408, 429, 5xx) is kept and sent later, as an offline error is.

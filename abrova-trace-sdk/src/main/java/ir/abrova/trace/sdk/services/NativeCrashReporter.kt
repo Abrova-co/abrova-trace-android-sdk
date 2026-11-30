@@ -159,8 +159,9 @@ internal class NativeCrashReporter(
             resolved = parsed.structuredJson
             messageDetail = parsed.summary
         } else {
-            // Fallback: treat bytes as UTF-8 text (ANR path or non-parseable).
-            stackText = stripNulls(String(rawBytes.bytes, Charsets.UTF_8))
+            // Fallback: the trace as text. A tombstone that could not be parsed is binary and says nothing to anyone.
+            val text = if (info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) "" else stripNulls(String(rawBytes.bytes, Charsets.UTF_8))
+            stackText = text
                 .ifBlank { "No tombstone trace available from ApplicationExitInfo." }
             resolved = null
             messageDetail = if (description.isNotBlank()) " ($description)" else ""

@@ -31,3 +31,6 @@
 -dontwarn okio.**
 -dontwarn javax.annotation.**
 -keepnames class okhttp3.internal.publicsuffix.PublicSuffixDatabase
+
+# Protobuf (the native crash reader): the runtime finds message fields by name.
+-keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }

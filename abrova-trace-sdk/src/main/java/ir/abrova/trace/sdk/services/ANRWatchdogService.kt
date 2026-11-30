@@ -46,11 +46,14 @@ class ANRWatchdog internal constructor(
 
         while (running && !isInterrupted) {
             try {
+                // One ping is out at a time; looking at it more often than the timeout is what finds a hang that
+                // starts right after an answered one.
                 val postedAt = now()
                 tick.set(postedAt)
                 postToMain(Runnable { tick.set(0) })
 
-                sleep(timeoutMs)
+                val step = (timeoutMs / 10).coerceIn(1, 500)
+                do sleep(step) while (running && tick.get() != 0L && now() - postedAt < timeoutMs)
 
                 if (tick.get() != 0L && running) {
                     val blockedMs = now() - postedAt
