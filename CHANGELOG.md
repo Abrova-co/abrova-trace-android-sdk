@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3 - 2026-12-04
+
+- Calling `init` again with another configuration now applies it (key, release, environment, server, on or off) instead of being ignored. The crash handler reports with the configuration in use, and reports nothing once the SDK is turned off.
+
 ## 0.3.2 - 2026-11-30
 
 - Logging can start on any thread. The first log line from a background thread crashed the app.

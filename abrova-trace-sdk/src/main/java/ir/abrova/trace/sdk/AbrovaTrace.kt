@@ -45,7 +45,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object AbrovaTrace {
 
+    @Volatile
     private var config: AbrovaTraceConfig? = null
+    @Volatile
     private var client: AbrovaTraceClient? = null
     private var context: Context? = null
     private var nativeCrashReporter: NativeCrashReporter? = null
@@ -96,7 +98,9 @@ object AbrovaTrace {
             return
         }
         if (isInitialized.getAndSet(true)) {
-            AbrovaTraceLogger.warn("AbrovaTrace already initialized")
+            // Started earlier (e.g. by a Flutter app at process start, with the configuration of its last launch):
+            // the app's own configuration wins.
+            reconfigure(context, config)
             return
         }
 
@@ -115,6 +119,16 @@ object AbrovaTrace {
             AbrovaTraceLogger.info("AbrovaTrace SDK is disabled")
             return
         }
+        start(context, config)
+    }
+
+    /** Whether the parts that run once per process (handlers, watchdogs, exit records) were set up. */
+    private var started = false
+
+    @Synchronized
+    private fun start(context: Context, config: AbrovaTraceConfig) {
+        if (started) return
+        started = true
 
         // Configure breadcrumbs
         BreadcrumbService.setMaxBreadcrumbs(config.maxBreadcrumbs)
@@ -162,6 +176,46 @@ object AbrovaTrace {
         ))
 
         AbrovaTraceLogger.info("AbrovaTrace SDK initialized successfully")
+    }
+
+    /**
+     * A second init with another configuration: it replaces the first one (key, release, environment, server, on or
+     * off) instead of being ignored. What runs once per process (crash handler, exit records) stays; it reads the
+     * configuration in use when it reports. The same configuration again changes nothing.
+     */
+    @Synchronized
+    private fun reconfigure(context: Context, newConfig: AbrovaTraceConfig) {
+        if (config == newConfig) {
+            AbrovaTraceLogger.debug("AbrovaTrace already initialized with this configuration")
+            return
+        }
+        val oldClient = client
+        this.context = this.context ?: context.applicationContext
+        this.config = newConfig
+        this.client = AbrovaTraceClient(newConfig)
+        AbrovaTraceLogger.isDebugEnabled = newConfig.debug
+        try {
+            oldClient?.shutdown()
+        } catch (_: Throwable) {
+        }
+        if (!newConfig.enabled) {
+            anrWatchdog?.stop()
+            anrWatchdog = null
+            AbrovaTraceLogger.info("AbrovaTrace SDK turned off by the new configuration")
+            return
+        }
+        if (!started) {
+            start(context, newConfig)
+            AbrovaTraceLogger.info("AbrovaTrace SDK started with the new configuration")
+            return
+        }
+        BreadcrumbService.setMaxBreadcrumbs(newConfig.maxBreadcrumbs)
+        setupOfflineStorage()
+        anrWatchdog?.stop()
+        anrWatchdog = null
+        if (newConfig.captureAnr) setupAnrDetection()
+        if (newConfig.captureUncaughtExceptions && !uncaughtHandlerInstalled) setupUncaughtExceptionHandler()
+        AbrovaTraceLogger.info("AbrovaTrace SDK configuration updated")
     }
 
     /**
@@ -857,7 +911,10 @@ object AbrovaTrace {
         }
     }
 
+    private var uncaughtHandlerInstalled = false
+
     private fun setupUncaughtExceptionHandler() {
+        uncaughtHandlerInstalled = true
         originalExceptionHandler = Thread.getDefaultUncaughtExceptionHandler()
 
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
@@ -904,6 +961,8 @@ object AbrovaTrace {
         AbrovaTraceLogger.error("Uncaught exception in thread ${thread.name}", throwable)
 
         val cfg = config ?: return
+        // Turned off after the handler was installed (see reconfigure): the crash is not reported.
+        if (!cfg.enabled || !cfg.captureUncaughtExceptions) return
         val c = client ?: return
         val error = AbrovaTraceError.fromThrowable(
             throwable = throwable,
@@ -938,11 +997,13 @@ object AbrovaTrace {
 
         anrWatchdog?.start(cfg.anrTimeoutMs) { stackTrace, blockedMs ->
             AbrovaTraceLogger.warn("ANR detected, sending report...")
+            // The configuration in use now (it may have been replaced since the watchdog started).
+            val now = config ?: cfg
 
             val error = AbrovaTraceError.anr(
                 stackTrace = stackTrace,
-                environment = cfg.environment,
-                releaseVersion = cfg.release ?: DeviceInfo.getAppVersion(context!!),
+                environment = now.environment,
+                releaseVersion = now.release ?: DeviceInfo.getAppVersion(context!!),
                 userAgent = userAgent,
                 anrDurationMs = blockedMs
             ).let {
