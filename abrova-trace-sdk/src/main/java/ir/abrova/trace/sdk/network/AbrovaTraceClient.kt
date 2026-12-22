@@ -400,7 +400,8 @@ class AbrovaTraceClient(
      */
     fun sendMessage(message: AbrovaTraceError, callback: ((Boolean, String?) -> Unit)? = null) {
         val url = "$baseUrl/api/messages"
-        val json = gson.toJson(message.toMap())
+        // Messages are not issues: their body stays as before, without the issue type.
+        val json = gson.toJson(message.toMap() - "kind")
         val body = RequestBody.create(JSON_MEDIA_TYPE, json)
 
         val request = Request.Builder()

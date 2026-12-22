@@ -53,6 +53,13 @@ data class AbrovaTraceError(
     val eventId: String = UUID.randomUUID().toString()
 ) {
     /**
+     * What this report is: [IssueKind.CRASH], [IssueKind.FREEZE],
+     * [IssueKind.ERROR] or [IssueKind.WARNING]. Sent as `kind`.
+     */
+    val kind: String
+        get() = IssueKind.of(level, platform, extra)
+
+    /**
      * Convert to map for JSON serialization
      */
     fun toMap(): Map<String, Any?> {
@@ -70,7 +77,8 @@ data class AbrovaTraceError(
             "level" to level,
             "tags" to tags,
             "url" to url,
-            "event_id" to eventId
+            "event_id" to eventId,
+            "kind" to kind
         ).filterValues { it != null }
     }
 

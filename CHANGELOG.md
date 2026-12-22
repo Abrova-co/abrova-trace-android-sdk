@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 2026-12-22
+
+- Every error report says what it is: a crash, a freeze (ANR), an error or a warning. Abrova Trace shows them apart.
+- `captureException` takes an optional `level`. Report a handled exception as a warning with `AbrovaTrace.captureException(e, level = MessageLevel.WARNING)`; without `level` it is reported as an error, as before. From Java: `AbrovaTrace.captureException(e, null, extra, tags, MessageLevel.WARNING, null)`.
+
 ## 0.3.3 - 2026-12-04
 
 - Calling `init` again with another configuration now applies it (key, release, environment, server, on or off) instead of being ignored. The crash handler reports with the configuration in use, and reports nothing once the SDK is turned off.

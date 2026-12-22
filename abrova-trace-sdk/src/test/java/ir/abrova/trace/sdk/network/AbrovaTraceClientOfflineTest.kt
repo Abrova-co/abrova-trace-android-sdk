@@ -208,6 +208,28 @@ class AbrovaTraceClientOfflineTest {
     }
 
     @Test
+    fun `stored report keeps its kind`() {
+        val offline = client(deadUrl())
+        sendAndWait(offline, error("boom").copy(level = "warning"))
+        val stored = store().readAll().single().body
+        assertTrue(stored, stored.contains("\"kind\":\"warning\""))
+        assertTrue(stored, stored.contains("\"level\":\"warning\""))
+    }
+
+    @Test
+    fun `a report stored by an older version without kind is sent unchanged`() {
+        val old = """{"message":"old","stack_trace":"x","platform":"android","environment":"production",""" +
+            """"timestamp":1700000000000,"breadcrumbs":[],"extra":{"error_type":"uncaught_exception"},""" +
+            """"level":"error","tags":{},"event_id":"0b6f3c1e-0000-4000-8000-000000000001"}"""
+        assertTrue(store().store(old))
+
+        val client = client(startServer())
+        client.flushStoredErrors()
+        waitUntil("stored error sent") { store().readAll().isEmpty() }
+        assertEquals(listOf(old), received.map { it.body })
+    }
+
+    @Test
     fun `with offline storage off nothing is stored on a 5xx`() {
         val client = client(startServer(), offline = false)
         status = 503

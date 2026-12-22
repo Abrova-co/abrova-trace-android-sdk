@@ -27,7 +27,7 @@ Kotlin DSL: `maven { url = uri("https://center.abrova.ir/api/packages/abrova/mav
 ```groovy
 // app/build.gradle
 dependencies {
-    implementation "ir.abrova.trace:abrova-trace-android-sdk:0.3.3"
+    implementation "ir.abrova.trace:abrova-trace-android-sdk:0.4.0"
 }
 ```
 
@@ -71,6 +71,12 @@ try {
 }
 
 AbrovaTrace.captureMessage("Payment retried", MessageLevel.WARNING)
+```
+
+Report a handled exception as a warning instead of an error:
+
+```kotlin
+AbrovaTrace.captureException(e, level = MessageLevel.WARNING)
 ```
 
 Set the user, tags and extra data. They are attached to every later report:

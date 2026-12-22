@@ -252,6 +252,47 @@ object AbrovaTrace {
         tags: Map<String, String> = emptyMap(),
         callback: ((Boolean, String?) -> Unit)? = null
     ) {
+        captureExceptionWithLevel(throwable, message, extra, tags, null, callback)
+    }
+
+    /**
+     * Capture an exception with a severity level. Pass [MessageLevel.WARNING]
+     * to report it as a warning:
+     *
+     * ```kotlin
+     * AbrovaTrace.captureException(e, level = MessageLevel.WARNING)
+     * ```
+     *
+     * Java: `AbrovaTrace.captureException(e, null, extra, tags, MessageLevel.WARNING, null)`.
+     *
+     * @param throwable The exception to capture
+     * @param message Optional custom message
+     * @param extra Additional context data
+     * @param tags Tags for categorization
+     * @param level Severity: [MessageLevel.ERROR] (what the other `captureException` sends) or [MessageLevel.WARNING]
+     * @param callback Callback with success status
+     */
+    @JvmStatic
+    fun captureException(
+        throwable: Throwable,
+        message: String? = null,
+        extra: Map<String, Any?> = emptyMap(),
+        tags: Map<String, String> = emptyMap(),
+        level: MessageLevel,
+        callback: ((Boolean, String?) -> Unit)? = null
+    ) {
+        captureExceptionWithLevel(throwable, message, extra, tags, level, callback)
+    }
+
+    /** [level] null: the report keeps the level it always had. */
+    private fun captureExceptionWithLevel(
+        throwable: Throwable,
+        message: String?,
+        extra: Map<String, Any?>,
+        tags: Map<String, String>,
+        level: MessageLevel?,
+        callback: ((Boolean, String?) -> Unit)?
+    ) {
         if (!ensureInitialized()) {
             callback?.invoke(false, "SDK not initialized")
             return
@@ -285,7 +326,7 @@ object AbrovaTrace {
             ),
             tags = this.tags + tags,
             url = currentActivityName?.let { "android://$it" }
-        )
+        ).let { if (level == null) it else it.copy(level = level.value) }
 
         client?.sendError(error, callback)
     }
