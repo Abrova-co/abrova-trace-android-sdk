@@ -7,6 +7,9 @@ import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Choreographer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -53,6 +56,10 @@ object AbrovaTrace {
     private var nativeCrashReporter: NativeCrashReporter? = null
     private var handledCrashMarkers: HandledCrashMarkers? = null
     private var anrWatchdog: ANRWatchdogService? = null
+
+    // Set once the app has drawn a frame after its first screen came up; the freeze watch starts then.
+    private val firstFrameDrawn = AtomicBoolean(false)
+    private val firstFrameWatch = AtomicBoolean(false)
 
     private val isInitialized = AtomicBoolean(false)
     private var originalExceptionHandler: Thread.UncaughtExceptionHandler? = null
@@ -1034,9 +1041,10 @@ object AbrovaTrace {
 
     private fun setupAnrDetection() {
         val cfg = config ?: return
+        watchForFirstFrame()
         anrWatchdog = ANRWatchdogService()
 
-        anrWatchdog?.start(cfg.anrTimeoutMs) { stackTrace, blockedMs ->
+        anrWatchdog?.start(cfg.anrTimeoutMs, { firstFrameDrawn.get() }) { stackTrace, blockedMs ->
             AbrovaTraceLogger.warn("ANR detected, sending report...")
             // The configuration in use now (it may have been replaced since the watchdog started).
             val now = config ?: cfg
@@ -1064,6 +1072,51 @@ object AbrovaTrace {
         }
 
         AbrovaTraceLogger.debug("ANR watchdog started")
+    }
+
+    /**
+     * Notes the first frame the app draws after a screen of it came up (a resumed activity). Until then the app is
+     * starting: it has no screen to freeze, and loading it (seconds in a debug build, or on a slow phone) is not an
+     * ANR. Works when the SDK starts before the first screen and when it starts later.
+     */
+    private fun watchForFirstFrame() {
+        if (!firstFrameWatch.compareAndSet(false, true)) return
+        val main = Handler(Looper.getMainLooper())
+        val onScreen = {
+            if (!firstFrameDrawn.get()) {
+                try {
+                    Choreographer.getInstance().postFrameCallback {
+                        if (firstFrameDrawn.compareAndSet(false, true)) AbrovaTraceLogger.debug("First frame drawn: ANR watch on")
+                    }
+                } catch (e: Throwable) {
+                    firstFrameDrawn.set(true)
+                }
+            }
+        }
+        val app = context as? Application
+        app?.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: Activity) {
+                app.unregisterActivityLifecycleCallbacks(this)
+                onScreen()
+            }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityStarted(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
+        // Started while a screen is already showing: the callback above comes only with the next screen.
+        main.post {
+            try {
+                val lifecycle = ProcessLifecycleOwner.get().lifecycle
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) onScreen()
+            } catch (e: Throwable) {
+                if (app == null) firstFrameDrawn.set(true)
+            }
+        }
+        // Without an Application context there is no way to see screens: watch from now on, as before.
+        if (app == null) main.post { onScreen() }
     }
 
     private fun setupLifecycleCallbacks() {

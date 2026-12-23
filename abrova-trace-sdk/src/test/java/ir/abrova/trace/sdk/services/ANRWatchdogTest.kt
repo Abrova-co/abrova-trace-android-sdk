@@ -14,6 +14,13 @@ class ANRWatchdogTest {
 
     @Volatile
     private var mainThreadResponds = true
+
+    // The app has drawn its first frame / a debugger is attached.
+    @Volatile
+    private var firstFrameDrawn = true
+
+    @Volatile
+    private var debuggerAttached = false
     private var watchdog: ANRWatchdog? = null
 
     /** A watchdog whose "main thread" answers pings only while [mainThreadResponds]. */
@@ -25,6 +32,7 @@ class ANRWatchdogTest {
             postToMain = { ping -> if (mainThreadResponds) ping.run() else pendingPing.set(ping) },
             now = { System.nanoTime() / 1_000_000 },
             mainThread = { test },
+            isWatching = { firstFrameDrawn && !debuggerAttached },
             onAnrDetected = { _, blockedMs -> reports.add(blockedMs) }
         ).also {
             watchdog = it
@@ -75,5 +83,52 @@ class ANRWatchdogTest {
         mainThreadResponds = false
         Thread.sleep(300)
         assertEquals(2, reports.size)
+    }
+
+    @Test
+    fun `a long block before the first frame is not reported, the same block after it is`() {
+        // Starting: loading the app holds the main thread longer than the timeout.
+        firstFrameDrawn = false
+        mainThreadResponds = false
+        start()
+        Thread.sleep(300)
+        assertEquals("loading before the first frame is not a freeze", 0, reports.size)
+
+        // Loading ends, the first frame is drawn.
+        recover()
+        firstFrameDrawn = true
+        Thread.sleep(100)
+        assertEquals(0, reports.size)
+
+        // The same block once the app is on screen is a freeze.
+        mainThreadResponds = false
+        Thread.sleep(300)
+        assertEquals(1, reports.size)
+    }
+
+    @Test
+    fun `nothing is reported while a debugger is attached`() {
+        debuggerAttached = true
+        mainThreadResponds = false
+        start()
+        Thread.sleep(300)
+        assertEquals(0, reports.size)
+
+        recover()
+        debuggerAttached = false
+        Thread.sleep(100)
+        mainThreadResponds = false
+        Thread.sleep(300)
+        assertEquals(1, reports.size)
+    }
+
+    @Test
+    fun `a hang that a debugger stopped while it was watched is not reported`() {
+        mainThreadResponds = false
+        start(timeoutMs = 200L)
+        Thread.sleep(50)
+        debuggerAttached = true // breakpoint hit during the wait
+        Thread.sleep(400)
+        assertEquals(0, reports.size)
     }
 }

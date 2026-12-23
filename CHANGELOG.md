@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 - 2026-12-24
+
+- No false freeze (ANR) reports while the app starts. The freeze watch begins once the app has drawn its first frame; before that the app has no screen to freeze, and loading it (several seconds in a debug build, or on a slow phone) was reported as an ANR on every start.
+- Nothing is reported while a debugger is attached: a breakpoint stops the main thread on purpose.
+- Freezes while the app is on screen are reported as before. When no screen ever comes up (a process that only runs in the background), the watch does not start; ANRs that Android itself records are still reported at the next launch. A timeout under 1 second is raised to 1 second.
+
 ## 0.4.0 - 2026-12-22
 
 - Every error report says what it is: a crash, a freeze (ANR), an error or a warning. Abrova Trace shows them apart.
