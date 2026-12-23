@@ -32,6 +32,8 @@ class AbrovaTraceClient(
         // Longest it then waits for an unsent report to reach the disk.
         internal const val CRASH_STORE_TIMEOUT_MS = 1000L
 
+        internal const val STORED_RETRY_MS = 60_000L
+
         private const val CRASH_PENDING = 0
         private const val CRASH_WORKER_FINISHES = 1
         private const val CRASH_GIVEN_UP = 2
@@ -64,6 +66,17 @@ class AbrovaTraceClient(
 
     private val flushScheduled = AtomicBoolean(false)
 
+    /**
+     * How often stored errors are tried again while the app runs (an app that runs for days must not wait for its
+     * next start). Besides this they are sent at init and after the next error that goes through. Tests make it short.
+     */
+    @Volatile
+    internal var storedRetryMs: Long = STORED_RETRY_MS
+    private val retryRunning = AtomicBoolean(false)
+
+    @Volatile
+    private var closed = false
+
     private val baseUrl: String = config.apiUrl.trimEnd('/')
 
     private val gson: Gson = GsonBuilder()
@@ -91,7 +104,7 @@ class AbrovaTraceClient(
                 AbrovaTraceLogger.error("Failed to send error: ${e.message}")
                 // No answer from the server: keep the report for later.
                 // Runs on OkHttp's dispatcher thread, never the main thread.
-                offlineStore?.store(json)
+                if (offlineStore?.store(json) == true) keepRetrying()
                 callback?.invoke(false, e.message)
             }
 
@@ -107,7 +120,7 @@ class AbrovaTraceClient(
                 } else {
                     AbrovaTraceLogger.error("Error response: $responseBody")
                     // 408, 429, 5xx: the server may take it later. Any other refusal would be repeated.
-                    if (!outcome.isRejected) offlineStore?.store(json)
+                    if (!outcome.isRejected && offlineStore?.store(json) == true) keepRetrying()
                 }
 
                 try {
@@ -337,6 +350,8 @@ class AbrovaTraceClient(
                     AbrovaTraceLogger.error("Sending stored errors failed: ${t.message}")
                 } finally {
                     flushScheduled.set(false)
+                    // Some are still kept (no connection, or the server asked to try later): try again later.
+                    if (store.mayHavePending) keepRetrying()
                 }
             }, "AbrovaTrace-OfflineFlush").apply {
                 isDaemon = true
@@ -345,6 +360,35 @@ class AbrovaTraceClient(
         } catch (t: Throwable) {
             flushScheduled.set(false)
             AbrovaTraceLogger.error("Could not start sending stored errors: ${t.message}")
+        }
+    }
+
+    /** Tries the stored errors again every [storedRetryMs] until none is left (one background thread at most). */
+    private fun keepRetrying() {
+        val store = offlineStore ?: return
+        if (closed || !retryRunning.compareAndSet(false, true)) return
+        try {
+            Thread({
+                try {
+                    while (!closed) {
+                        Thread.sleep(storedRetryMs)
+                        if (closed || !store.mayHavePending) break
+                        flushStoredErrors()
+                    }
+                } catch (_: InterruptedException) {
+                } catch (t: Throwable) {
+                    AbrovaTraceLogger.error("Retrying stored errors failed: ${t.message}")
+                } finally {
+                    retryRunning.set(false)
+                    // One stored while this was ending must not wait for the next start.
+                    if (!closed && store.mayHavePending) keepRetrying()
+                }
+            }, "AbrovaTrace-OfflineRetry").apply {
+                isDaemon = true
+                start()
+            }
+        } catch (t: Throwable) {
+            retryRunning.set(false)
         }
     }
 
@@ -525,6 +569,7 @@ class AbrovaTraceClient(
      * Shutdown the client
      */
     fun shutdown() {
+        closed = true
         client.dispatcher().executorService().shutdown()
         client.connectionPool().evictAll()
     }

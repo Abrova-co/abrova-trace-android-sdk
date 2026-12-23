@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2 - 2026-12-24
+
+- Errors kept on the device while it could not reach the server are sent while the app runs: they are tried again every minute until none is left, not only at the next start or after the next error that goes through. Reports the server refuses for good are dropped and the others kept, as before; each keeps its event id and the time it happened.
+
 ## 0.4.1 - 2026-12-24
 
 - No false freeze (ANR) reports while the app starts. The freeze watch begins once the app has drawn its first frame; before that the app has no screen to freeze, and loading it (several seconds in a debug build, or on a slow phone) was reported as an ANR on every start.

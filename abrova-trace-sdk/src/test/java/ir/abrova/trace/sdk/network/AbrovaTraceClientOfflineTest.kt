@@ -208,6 +208,35 @@ class AbrovaTraceClientOfflineTest {
     }
 
     @Test
+    fun `a stored error is sent while the app runs, without a restart or another error`() {
+        val client = client(startServer()).apply { storedRetryMs = 200 }
+        status = 503
+        assertFalse(sendAndWait(client, error("video could not connect")).first)
+        val stored = store().readAll().map { it.body }
+        assertEquals(1, stored.size)
+
+        status = 200 // the connection is back; nothing else is reported and the app is not restarted
+        received.clear()
+        waitUntil("stored error sent by the retry") { store().readAll().isEmpty() }
+        assertEquals(stored, received.map { it.body })
+        client.shutdown()
+    }
+
+    @Test
+    fun `when the first try of stored errors fails, they are tried again later`() {
+        val client = client(startServer()).apply { storedRetryMs = 200 }
+        status = 503
+        assertFalse(sendAndWait(client, error("kept")).first)
+        client.flushStoredErrors() // the try at init: the server still cannot take it
+        Thread.sleep(500)
+        assertEquals(1, store().readAll().size)
+
+        status = 200
+        waitUntil("stored error sent by the retry") { store().readAll().isEmpty() }
+        client.shutdown()
+    }
+
+    @Test
     fun `stored report keeps its kind`() {
         val offline = client(deadUrl())
         sendAndWait(offline, error("boom").copy(level = "warning"))
